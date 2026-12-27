@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Wallrise</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="Wallrise, a tower defense game in portrait for phones and computers. Zombies pile up against a wall and climb it, survivors on the wall shoot them, and the player upgrades the village, the survivors and the wall through nine ages. Cartoon look with wood, stone and thick outlines.">
+<style>
+html, body { margin: 0; height: 100%; background: #171226; overflow: hidden; overscroll-behavior: none; touch-action: none;
+	-webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+canvas { display: block; outline: none; }
+#wait { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; gap: 22px; padding: 24px;
+	background: linear-gradient(#2b2a63, #6a4a86 45%, #c9826b 78%, #5a3a2c 78%, #3a2620); font: 700 17px/1.4 "Trebuchet MS", system-ui, sans-serif; color: #fff3dc; text-align: center; }
+h1 { margin: 0; padding: 12px 34px 14px; font-size: 40px; line-height: 1.05; color: #4a2a1c; background: #ecc895; border: 4px solid #2a1810; border-radius: 12px; box-shadow: inset 0 0 0 4px #c98f55, 0 6px 0 #2a1810; }
+#bar { width: min(270px, 74vw); height: 26px; background: #2a1810; border-radius: 13px; padding: 4px; box-sizing: border-box; }
+#fill { height: 100%; width: 0; min-width: 18px; border-radius: 9px; background: linear-gradient(#a5e05a, #63b334); }
+p { margin: 0; max-width: 32em; min-height: 3em; }
+</style>
+
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="wait">
+	<h1>Wallrise</h1>
+	<div id="bar"><div id="fill"></div></div>
+	<p id="say">Loading</p>
+</div>
+<script>
+{
+	// The big pictures are files of their own. tools/web.py writes their sizes in here, scripts/pieces.gd asks for them.
+	const SIZES = {"backdrop": 55502, "backdrop_bronze": 52224, "backdrop_medieval": 63860, "backdrop_modern": 85072, "backdrop_plasma": 73556, "backdrop_powder": 62232, "backdrop_quantum": 66276, "backdrop_robot": 68346, "backdrop_steam": 64088, "extras_2": 87552, "faces": 583184, "faces_2": 676178, "giants": 610172, "giants_medieval": 460984, "giants_modern": 586274, "giants_plasma": 443480, "giants_powder": 591002, "giants_quantum": 636814, "giants_robot": 818500, "giants_steam": 537734, "giants_wild": 730310, "heroes_1": 1450366, "heroes_10": 1381978, "heroes_10b": 555548, "heroes_10c": 558536, "heroes_10d": 1107864, "heroes_11": 1455036, "heroes_11b": 579288, "heroes_11c": 585654, "heroes_11d": 1141552, "heroes_12": 1394774, "heroes_12b": 563360, "heroes_12c": 567592, "heroes_12d": 1092794, "heroes_13": 1435444, "heroes_13b": 582206, "heroes_13c": 586950, "heroes_13d": 1120302, "heroes_14": 1625816, "heroes_14b": 665064, "heroes_14c": 661828, "heroes_14d": 1160722, "heroes_15": 1581082, "heroes_15b": 647344, "heroes_15c": 649190, "heroes_15d": 1138986, "heroes_16": 1459126, "heroes_16b": 593224, "heroes_16c": 600656, "heroes_16d": 1089618, "heroes_17": 1538428, "heroes_17b": 630134, "heroes_17c": 628510, "heroes_17d": 1109546, "heroes_18": 1807514, "heroes_18b": 743328, "heroes_18c": 735588, "heroes_18d": 1191458, "heroes_19": 1530038, "heroes_19b": 629838, "heroes_19c": 624982, "heroes_19d": 1106066, "heroes_1b": 570370, "heroes_1c": 579224, "heroes_1d": 1148900, "heroes_2": 1541200, "heroes_2b": 631756, "heroes_2c": 636326, "heroes_2d": 1155742, "heroes_3": 1554096, "heroes_3b": 637630, "heroes_3c": 635320, "heroes_3d": 1134536, "heroes_4": 1435178, "heroes_4b": 566202, "heroes_4c": 579984, "heroes_4d": 1130554, "heroes_5": 1641244, "heroes_5b": 670974, "heroes_5c": 673762, "heroes_5d": 1171398, "heroes_6": 1420510, "heroes_6b": 568242, "heroes_6c": 568762, "heroes_6d": 1127664, "heroes_7": 1752114, "heroes_7b": 726976, "heroes_7c": 714184, "heroes_7d": 1178356, "heroes_8": 1472574, "heroes_8b": 595528, "heroes_8c": 589296, "heroes_8d": 1117108, "heroes_9": 1642810, "heroes_9b": 672830, "heroes_9c": 676548, "heroes_9d": 1144490, "horde": 1203692, "horde_4": 1828608, "horde_5": 1719906, "horde_6": 1729226, "horde_7": 2002138, "horde_8": 2290510, "horde_9": 2629710, "horde_bronze": 1195124, "horde_medieval": 1147998, "map": 65402, "map_2": 78374, "map_3": 94540, "powers": 209682, "runner": 12374, "village": 167760, "village_2": 147248, "village_3": 149168, "wall": 432690, "wall_bronze": 580530, "wall_late": 417164, "wall_late_2": 344000, "wall_medieval": 582960, "weapons_2": 310052, "weapons_3": 363594};
+	const got = new Map(), coming = new Map(), KEY = "wallrise-pictures";
+	let used = [];
+	try { used = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { /* a private window */ }
+	used = used.filter((name) => name in SIZES);
+	const get = async (name, heard) => {
+		const answer = await fetch(`pieces/${name}.bin`);
+		if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
+		const parts = [], reader = answer.body.getReader();
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			parts.push(value);
+			if (heard) heard(value.length);
+		}
+		return new Uint8Array(await new Blob(parts).arrayBuffer());
+	};
+	window.pieces = {
+		sizes: SIZES,
+		// What the last visit showed, or what a new player sees first.
+		first: used.length ? used : ["horde", "heroes_1", "heroes_1b", "backdrop", "wall", "village", "powers"],
+		get,
+		keep: (name, bytes) => got.set(name, bytes),
+		// Right now: the game stands still until the picture is there.
+		bring(name) {
+			used = [name, ...used.filter((other) => other !== name)].slice(0, 16);
+			try { localStorage.setItem(KEY, JSON.stringify(used)); } catch (e) { /* then the next start takes a little longer */ }
+			let bytes = got.get(name);
+			got.delete(name);
+			for (let go = 0; !bytes && go < 3; go++) {
+				try {
+					const ask = new XMLHttpRequest();
+					ask.open("GET", `pieces/${name}.bin`, false);
+					ask.overrideMimeType("text/plain; charset=x-user-defined");
+					ask.send();
+					if (ask.status === 200) bytes = Uint8Array.from(ask.responseText, (c) => c.charCodeAt(0) & 255);
+				} catch (e) { console.warn(e); }
+			}
+			return bytes || new Uint8Array(0);
+		},
+		// In the background, one after the other.
+		async soon(names) {
+			for (const name of names) {
+				if (got.has(name) || coming.has(name) || used.includes(name) || !(name in SIZES)) continue;
+				coming.set(name, 1);
+				try { got.set(name, await get(name)); } catch (e) { console.warn(e); }
+				coming.delete(name);
+			}
+		},
+	};
+}
+</script>
+<script src="index.js"></script>
+<script>
+{
+	const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3444080,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+	const wait = document.getElementById("wait"), fill = document.getElementById("fill"), say = document.getElementById("say");
+	const fail = (e) => {
+		console.error(e);
+		fill.parentNode.hidden = true;
+		say.textContent = "The game could not start: " + (e && e.message ? e.message : e);
+	};
+	// Two fingers or a double tap must not zoom the page while somebody plays.
+	for (const name of ["gesturestart", "dblclick", "contextmenu"]) document.addEventListener(name, (e) => e.preventDefault());
+	const missing = Engine.getMissingFeatures({ threads: false });
+	if (missing.length) {
+		fail("this browser is missing " + missing.join(", "));
+	} else {
+		const engine = Object.values(config.fileSizes).reduce((a, b) => a + b, 0);
+		const pictures = pieces.first.reduce((a, name) => a + pieces.sizes[name], 0);
+		let come = 0;
+		const show = (now) => {
+			const all = engine + pictures;
+			fill.style.width = Math.min(100, 100 * now / all) + "%";
+			say.textContent = now < all ? `Loading ${(now / 1048576).toFixed(0)} of ${(all / 1048576).toFixed(0)} MB` : "Building the wall";
+		};
+		show(0);
+		// A picture that does not come now is asked for again by the game.
+		Promise.all(pieces.first.map((name) => pieces.get(name, (more) => show(come += more)).then((bytes) => pieces.keep(name, bytes), console.warn)))
+			.then(() => new Engine(config).startGame({ onProgress: (now) => show(pictures + now) }))
+			.then(() => wait.remove(), fail);
+	}
+}
+</script>
+</body>
+</html>
+
