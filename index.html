@@ -80,11 +80,45 @@ p { margin: 0; max-width: 32em; min-height: 3em; }
 		},
 	};
 }
+{
+	// An iPhone in silent mode mutes a page that makes its sounds itself, but not one that plays a video or music.
+	// So the page says that it plays. scripts/sfx.gd calls hear() at the start and whenever the sound button is tapped:
+	// with the sound off, the music of another app may go on.
+	const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+	const session = navigator.audioSession;
+	let wanted = true, still = null;
+	// The way for older iPhones, and for a page inside another page, where the first way may be refused: one second of
+	// silence, over and over, in a normal player. It may only start with a touch.
+	const silence = () => {
+		const wav = new Uint8Array(8044).fill(128);
+		wav.set(Uint8Array.from("RIFF....WAVEfmt ....................data....", (c) => c.charCodeAt(0)));
+		const say = new DataView(wav.buffer);
+		say.setUint32(4, 8036, true); say.setUint32(16, 16, true); say.setUint16(20, 1, true); say.setUint16(22, 1, true);
+		say.setUint32(24, 8000, true); say.setUint32(28, 8000, true); say.setUint16(32, 1, true); say.setUint16(34, 8, true); say.setUint32(40, 8000, true);
+		const player = new Audio("data:audio/wav;base64," + btoa(String.fromCharCode(...wav)));
+		player.loop = true;
+		return player;
+	};
+	const wake = () => {
+		if (!apple || !wanted || document.hidden || (session && session.type === "playback" && window === window.top)) return;
+		still = still || silence();
+		if (still.paused) still.play().catch(console.warn);
+	};
+	for (const name of ["touchend", "click"]) document.addEventListener(name, wake, true);
+	document.addEventListener("visibilitychange", () => { if (document.hidden && still) still.pause(); });
+	window.sound = {
+		hear(on) {
+			wanted = on;
+			try { if (session) session.type = on ? "playback" : "ambient"; } catch (e) { console.warn(e); }
+			if (!on && still) still.pause();
+		},
+	};
+}
 </script>
 <script src="index.js"></script>
 <script>
 {
-	const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3444080,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+	const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3444272,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 	const wait = document.getElementById("wait"), fill = document.getElementById("fill"), say = document.getElementById("say");
 	const fail = (e) => {
 		console.error(e);
